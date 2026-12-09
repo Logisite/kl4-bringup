@@ -1,0 +1,30 @@
+#!/bin/sh
+# KL4 touch after resume / display blank.
+#
+# The panel power-off reboots the touch controller (it shares the display
+# rails), so the driver re-downloads firmware and re-initializes on every
+# screen-on.  That is handled by the driver (panel follower + the HDL
+# handshake waits), so this hook must NOT unbind/rebind: a second probe
+# fails with "Failed to register char device" and leaves the phone without
+# touch.
+#
+# It is only a first-bind fallback for the case where the driver is not
+# bound at all (e.g. it failed at boot).  The bind needs the CPUs quiesced
+# because the zeroflash config download is a workqueue job that stalls when
+# it migrates to a secondary CPU.
+case "$1" in
+post)
+	(
+	sleep 2
+	D=/sys/bus/spi/drivers/omnivision_tcm_v2
+	[ -e /sys/bus/spi/devices/spi0.0 ] || exit 0
+	[ -e "$D/spi0.0" ] && exit 0
+	for i in 1 2 3 4 5 6 7; do echo 0 > /sys/devices/system/cpu/cpu$i/online 2>/dev/null; done
+	echo omnivision_tcm_v2 > /sys/bus/spi/devices/spi0.0/driver_override 2>/dev/null
+	echo spi0.0 > "$D/bind" 2>/dev/null
+	sleep 5
+	for i in 1 2 3 4 5 6 7; do echo 1 > /sys/devices/system/cpu/cpu$i/online 2>/dev/null; done
+	) >/dev/null 2>&1 &
+	exit 0
+	;;
+esac

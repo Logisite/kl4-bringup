@@ -1,0 +1,150 @@
+#!/bin/bash
+# kl4-install-modules.sh - install the KL4 kernel modules on the phone and
+# load the daily-use drivers (GPU, thermal, ...).
+#
+# The kernel Image is built separately (tools/kl4-build-image.sh); this script
+# handles the *modules* half: build (optional), stage, copy to the phone's
+# /lib/modules/<release>, depmod, modprobe.
+#
+# Usage: tools/kl4-install-modules.sh [--build] [--boot] [--load] [--list] [--mods "a b"]
+#   --build     run `make modules` first (incremental; skipped objects are reused)
+#   --boot      if the phone is in Android, boot Fedora first (otherwise stop)
+#   --load      modprobe the selected modules after installing
+#   --list      only show what is installed and loaded on the phone
+#   --mods STR  modules to load with --load (default: "panfrost sprd_thermal")
+#
+# Env: KL4_PHONE (default root@192.168.42.2), KL4_KEY (default ~/.ssh/id_ed25519)
+#
+# If the phone is in Android/fastboot it is booted into Fedora first
+# (tools/kl4-boot-kde-touch.sh, honouring KL4_BLOB); if it is running Fedora
+# but asleep the script stops and asks you to wake it.
+set -u -o pipefail
+
+ROOT=/home/logisiteau/pop9-work
+SRC=$ROOT/kernel
+OUT=$ROOT/build
+STAGE=$ROOT/tmp/mods
+PHONE=${KL4_PHONE:-root@192.168.42.2}
+KEY=${KL4_KEY:-$HOME/.ssh/id_ed25519}
+SSH_OPTS=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+	-o BatchMode=yes -o ConnectTimeout=8 -i "$KEY")
+MAKE_ARGS=(ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-)
+
+DO_BUILD=0
+DO_BOOT=0
+DO_LOAD=0
+DO_LIST=0
+LOAD_MODS="panfrost sprd_thermal"
+
+while [ $# -gt 0 ]; do
+	case "$1" in
+	--build) DO_BUILD=1; shift ;;
+	--boot) DO_BOOT=1; shift ;;
+	--load) DO_LOAD=1; shift ;;
+	--list) DO_LIST=1; shift ;;
+	--mods) LOAD_MODS=$2; shift 2 ;;
+	-h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+	*) echo "unknown argument: $1" >&2; exit 2 ;;
+	esac
+done
+
+say() { printf '[%s] %s\n' "$(date '+%F %T')" "$*"; }
+die() { say "ERROR: $*" >&2; exit 2; }
+phone() { ssh "${SSH_OPTS[@]}" "$PHONE" "$@"; }
+
+[ -d "$OUT" ] || die "missing build dir $OUT"
+
+REL=$(make -s -C "$OUT" "${MAKE_ARGS[@]}" kernelrelease) || die "cannot get kernelrelease"
+say "kernel release: $REL"
+
+# Make sure Fedora is up.  If the phone is in Android (or fastboot), boot it
+# first; if it is already running Fedora but asleep, say so instead of booting.
+ensure_phone() {
+	local i
+	if phone 'true' >/dev/null 2>&1; then
+		return 0
+	fi
+	if adb devices 2>/dev/null | grep -qw device \
+		|| lsusb -d 18d1:4ee8 >/dev/null 2>&1 \
+		|| lsusb -d 18d1:4ee0 >/dev/null 2>&1; then
+		if [ "$DO_BOOT" != 1 ]; then
+			say "phone is in Android - rerun with --boot to boot Fedora first"
+			die "not booted"
+		fi
+		say "phone is in Android - booting Fedora (full output below)"
+		"$ROOT/tools/kl4-boot-kde-touch.sh" || die "boot failed"
+	elif lsusb -d 1d6b:0104 >/dev/null 2>&1; then
+		say "Fedora gadget is present but the phone does not answer ssh"
+		say "(it is probably asleep - touch the screen to wake it, then rerun)"
+		die "phone asleep"
+	else
+		die "phone not connected (no Android/fastboot/gadget on USB)"
+	fi
+	for i in $(seq 1 12); do
+		phone 'true' >/dev/null 2>&1 && return 0
+		sleep 10
+	done
+	die "phone did not come up on ssh after boot"
+}
+
+ensure_phone
+
+PRESENT=$(phone 'uname -r' 2>/dev/null) || die "phone not reachable via ssh ($PHONE)"
+say "phone kernel:   $PRESENT"
+if [ "$PRESENT" != "$REL" ]; then
+	say "WARNING: phone runs a different release; modules will be installed but"
+	say "         cannot be loaded into the running kernel."
+fi
+
+if [ "$DO_LIST" = 1 ]; then
+	say "installed on the phone:"
+	phone "ls -1 /lib/modules/$REL 2>/dev/null | head -5; \
+	       echo modules: \$(find /lib/modules/$REL -name '*.ko*' 2>/dev/null | wc -l)" || true
+	say "loaded on the phone:"
+	phone "lsmod | grep -E 'panfrost|sprd_thermal|snd_soc_sprd|wcn' || echo '(none of the KL4 modules loaded)'" || true
+	exit 0
+fi
+
+if [ "$DO_BUILD" = 1 ]; then
+	say "building modules (-j$(nproc))"
+	make -C "$OUT" "${MAKE_ARGS[@]}" -j"$(nproc)" modules \
+		|| die "module build failed"
+fi
+
+NKO=$(find "$OUT" -name '*.ko' 2>/dev/null | wc -l)
+[ "$NKO" -gt 0 ] || die "no .ko files in $OUT - run with --build first"
+say "staging $NKO modules (debug info stripped)"
+rm -rf "$STAGE"
+make -C "$OUT" "${MAKE_ARGS[@]}" INSTALL_MOD_PATH="$STAGE" INSTALL_MOD_STRIP=1 modules_install \
+	|| die "modules_install failed"
+
+# Drop the build/source symlinks - they point at the host tree and are useless
+# (and dangling) on the phone.
+rm -f "$STAGE/lib/modules/$REL/build" "$STAGE/lib/modules/$REL/source"
+
+SIZE=$(du -sh "$STAGE/lib/modules/$REL" | cut -f1)
+say "staged $SIZE -> $PHONE:/lib/modules/$REL"
+
+say "copying to the phone (rsync, live progress)"
+rsync -a --partial --info=progress2 \
+	-e "ssh ${SSH_OPTS[*]}" \
+	"$STAGE/lib/modules/$REL/" "$PHONE:/lib/modules/$REL/" \
+	|| die "rsync failed"
+
+say "running depmod on the phone"
+phone "depmod -a $REL && \
+       echo installed: \$(find /lib/modules/$REL -name '*.ko*' | wc -l) modules" \
+	|| die "depmod failed on the phone"
+
+if [ "$DO_LOAD" = 1 ]; then
+	say "loading: $LOAD_MODS"
+	for m in $LOAD_MODS; do
+		phone "modprobe $m 2>&1 && echo '  $m: ok'" || say "  $m: FAILED"
+	done
+	say "dmesg (last lines for the loaded drivers):"
+	phone "dmesg | grep -iE 'panfrost|mali|thermal|sprd' | tail -12" || true
+	say "devices now present:"
+	phone "ls /dev/dri/ 2>/dev/null; ls /sys/class/thermal/thermal_zone* 2>/dev/null | wc -l | sed 's/^/thermal zones: /'" || true
+fi
+
+say "done"

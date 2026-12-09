@@ -1,0 +1,22 @@
+[Unit]
+Description=KL4 automatic Plasma Mobile session (logisite)
+Conflicts=plasmalogin.service getty@tty1.service kmsconvt@tty1.service
+After=systemd-user-sessions.service
+Before=plasmalogin.service graphical.target
+
+[Service]
+User=logisite
+PAMName=kl4-autologin
+TTYPath=/dev/tty1
+TTYReset=yes
+TTYVHangup=yes
+TTYVTDisallocate=yes
+StandardInput=tty
+StandardOutput=journal
+StandardError=journal
+ExecStart=/usr/libexec/plasma-dbus-run-session-if-needed /usr/bin/startplasmamobile
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical.target
