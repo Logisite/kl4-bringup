@@ -623,10 +623,17 @@
 			 */
 			resets = <0x19 0x0c>;
 			reset-names = "i2c_rst";
-			/* KL4 has no device on i2c4 (SGM41516 fragment belongs to
-			 * other DTBO variants; KL4 charger is SC76930 on i2c6).
+			/* KL4 charger is SC76930 on i2c6 (SGM41516 fragment
+			 * belongs to other DTBO variants). i2c4 carries the
+			 * VL53L0 ToF proximity sensor (dtbo_10 fragment@20).
 			 */
-			status = "disabled";
+			status = "okay";
+
+			vl53l0@52 {
+				compatible = "st,vl53l0x";
+				reg = <0x52>;
+				reset-gpios = <&ap_gpio 0xa8 0x01>;
+			};
 		};
 
 		spi@20120000 {
@@ -644,7 +651,18 @@
 			interrupts = <0x00 0x06 0x04>;
 			clocks = <0x1a 0x0c 0x1b 0x03 0x19 0x06>;
 			clock-names = "spi", "source", "enable";
-			status = "disabled";
+			/* spi1 = IR blaster (dtbo_10 fragment@33:
+			 * DMA rx ch11 / tx ch12, 600 kHz). */
+			dmas = <0x12 0x0b 0x12 0x0c>;
+			dma-names = "rx_chn", "tx_chn";
+			status = "okay";
+
+			irtx@0 {
+				compatible = "ir-spi-led";
+				reg = <0x00>;
+				spi-max-frequency = <0x927c00>;
+				duty-cycle = <0x21>;
+			};
 		};
 
 		spi@20140000 {
@@ -704,13 +722,29 @@
 			flash_ocp81375: flash@63 {
 				compatible = "ocs,ocp81375";
 				reg = <0x63>;
+				#address-cells = <0x01>;
+				#size-cells = <0x00>;
 
-				led {
+				/* LED1 = rear flash, LED2 = front flash
+				 * (both lit in userspace tests, crcfix93/94). */
+				led@0 {
+					reg = <0x00>;
 					function = "flash";
+					function-enumerator = <0x01>;
 					color = <0x00>; /* LED_COLOR_ID_WHITE */
 					led-max-microamp = <250000>;
 					flash-max-microamp = <1000000>;
-					flash-max-timeout-us = <640000>;
+					flash-max-timeout-us = <1600000>;
+				};
+
+				led@1 {
+					reg = <0x01>;
+					function = "flash";
+					function-enumerator = <0x02>;
+					color = <0x00>; /* LED_COLOR_ID_WHITE */
+					led-max-microamp = <250000>;
+					flash-max-microamp = <1000000>;
+					flash-max-timeout-us = <1600000>;
 				};
 			};
 		};

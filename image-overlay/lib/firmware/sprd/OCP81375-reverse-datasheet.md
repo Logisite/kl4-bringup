@@ -51,14 +51,14 @@ TIMING_CFG=0x1F and torch levels afterwards):
 
 | Reg | Name | Default | Conf. | Notes |
 |-----|------|---------|-------|-------|
-| 0x01 | ENABLE | 0x80 | MIXED | **CONFIRMED**: bits[3:2] mode (torch=0x08, flash=0x0C), bit0 = LED1 enable. Observed on KL4 (crcfix94 driver): 0x89 = torch+LED1 on, 0x8D = flash+LED1 on, 0x80 = off (brightness 0), 0x81 = after flash timeout. **CONFIRMED auto-clear**: after a timeout-terminated strobe the mode bits cleared themselves (0x8D→0x81) with no software write in between. Bit1 = LED2 enable (PROBABLE, never set on KL4). Bit7 reads 1 in every observed state (power-on and after driver update_bits writes that preserve it); function UNKNOWN (soft-reset/HW-enable class bit per family drivers). |
+| 0x01 | ENABLE | 0x80 | MIXED | **CONFIRMED**: bits[3:2] mode (torch=0x08, flash=0x0C), bit0 = LED1 enable. Observed on KL4 (crcfix94 driver): 0x89 = torch+LED1 on, 0x8D = flash+LED1 on, 0x80 = off (brightness 0), 0x81 = after flash timeout. **CONFIRMED auto-clear**: after a timeout-terminated strobe the mode bits cleared themselves (0x8D→0x81) with no software write in between. Bit1 = LED2 enable (**CONFIRMED**: ENABLE=0x0A lit the front flash LED on KL4, userspace test 2026-12-11). Bit7 reads 1 in every observed state (power-on and after driver update_bits writes that preserve it); function UNKNOWN (soft-reset/HW-enable class bit per family drivers). |
 | 0x02 | IVFM | 0x01 | PROBABLE | Input-voltage-fault-monitor threshold/mode. Not isolated experimentally. |
 | 0x03 | LED1 flash brightness | 0xBF | MIXED | Bits[6:0] = code, bit7 = LED2-follows override (default 1). **CONFIRMED code path** (crcfix94 strobe): setting 500 mA quantized to 500160 µA in sysfs, reg03 read 0x9F (bit7 \| code 31) during strobe, persisted after. Absolute scaling I ≈ (code+1)·15.63 mA (128 levels, 15.63 mA..2 A) remains PROBABLE — derived from the datasheet range, no meter calibration; visible flash was unambiguously bright at code 31. |
 | 0x04 | LED2 flash brightness | 0x3F | PROBABLE | Bits[6:0] code (default 63). LED2 unused on KL4 (driver writes 0). |
 | 0x05 | LED1 torch brightness | 0xBF | CONFIRMED (code) | Bits[6:0] = current code, bit7 = LED2-follows-LED1 override (default 1, preserved by driver update_bits). **Driver sweep CONFIRMED code mapping** (crcfix94, 2026-12-11): brightness 1/8/16/32/48/64 → reg readback 0x80/0x87/0x8F/0x9F/0xAF/0xBF (bit7 \| code=level−1) with user-visible monotonic ramp. Absolute formula I = (code+1)·3.90 mA is the OCP81375 datasheet stated scaling (code 63 → 249.6 mA); visual ramp confirms ordering, absolute currents not meter-calibrated. Userspace test earlier: code 0x33 → LED lit. |
-| 0x06 | LED2 torch brightness | 0x3F | PROBABLE | Bits[6:0] code, bit7 RFU. Same formula: default 63 → 249.6 mA. LED2 unused on KL4. |
+| 0x06 | LED2 torch brightness | 0x3F | MIXED | Bits[6:0] code, bit7 RFU. Same formula: default 63 → 249.6 mA. **CONFIRMED LED2 leg exists**: torch code 0x33 with ENABLE=0x0A lit the front flash LED (user visual, crcfix93 userspace). Driver dual-channel support lands in crcfix95 (pending boot verify). |
 | 0x07 | BOOST_CFG | 0x09 | MIXED | **CONFIRMED default 0x09** on KL4 and **CONFIRMED init value**: driver probe writes 0x09, register reads back 0x09 after all crcfix94 tests, and torch+flash both operate correctly with it. Bit layout PROBABLE only (family datasheet): bit7 soft-reset class bit, bit3 LED-short fault detect enable, bit2 boost pass-mode, bit1 2/4 MHz select, remaining bits boost current limit — exact mapping UNKNOWN, do not write beyond vendor 0x09 without an experiment. |
-| 0x08 | TIMING_CFG | 0x1A | MIXED | Low nibble = flash timeout code, high nibble preserved by driver (ramp function UNKNOWN). **CONFIRMED write path** (crcfix94): setting timeout 500000 µs quantized to 520000 in sysfs and TIMING_CFG read back 0x1C (high nibble 1 preserved, low = 12); strobe was still on at +0.2 s and off by +1.2 s — consistent with ~520 ms. The 40 ms-per-code step ((code+1)·40 ms ⇒ 40..640 ms) is PROBABLE from the OCP81373 family; duration only bracketed (0.2–1.2 s), not precision-timed. Vendor init writes 0x1F. |
+| 0x08 | TIMING_CFG | 0x1A | CONFIRMED (table) | Low nibble = flash timeout code, high nibble preserved by driver (ramp function UNKNOWN). **Measured code table** (crcfix94, strobe auto-clear polled via ENABLE; measured includes ~3–20 ms poll overhead): codes 0–9 = (code+1)·40 ms (40,80,120,…,400 ms; measured 43/89/134/214/377/416 ms at codes 0/1/2/4/8/9); codes 10–15 = 600/800/1000/1200/1400/1600 ms nominal (measured 620/832/1062/1247/1453/1656 ms, within ~±5% + poll overhead). The linear 40 ms assumption fails above code 9 — driver now caps at 1600 ms and documents the jump. Vendor init writes 0x1F (code 15). |
 | 0x09 | TEMP | 0x08 | UNKNOWN | NTC/threshold config (torch-polarity vs TEMP function select, threshold voltage, fault enables per datasheet snippet). Bits not isolated. |
 | 0x0A | FLAG1 | 0x00 | MIXED | Fault flags. **Bit0 timeout CONFIRMED**: FLAG1 read 0x01 immediately after the crcfix94 timeout-terminated strobe, and 0x00 on later reads (read appears to clear the latch; also releases UVLO per datasheet). Bit2 thermal shutdown, bit5 LED1 short remain PROBABLE (OCP81373-family vendor assignments, never triggered on KL4; torch tests read 0x00 throughout). |
 | 0x0B | FLAG2 | 0x00 | UNKNOWN | No bits identified. |
@@ -79,9 +79,11 @@ TIMING_CFG=0x1F and torch levels afterwards):
 - Datasheet limits (PROBABLE applicability): total LED current
   ≤ 2 A (ILED1+ILED2); flash mode auto-terminates on timeout and
   clears mode bits; UVLO releases only after a FLAG1 read.
-- KL4 driver policy (leds-ocp81375.c, crcfix94): LED1 only,
-  LED2 registers zeroed and never enabled; DT caps torch at
-  250 mA and flash at 1 A, timeout ≤ 640 ms assumed encoding.
+- KL4 driver policy (leds-ocp81375.c): crcfix94 was LED1-only;
+  crcfix95 registers both channels (LED1 rear, LED2 front) with
+  independent torch/flash control over the shared mode bits.
+  DT caps each channel at 250 mA torch / 1 A flash, timeout
+  ≤ 1600 ms (measured code table above).
 
 ## crcfix94 verification log (2026-12-11, driver `leds-ocp81375`)
 
@@ -101,6 +103,20 @@ TIMING_CFG=0x1F and torch levels afterwards):
   05=0xBF 06=0x00 07=0x09 08=0x1C 09=0x08 0x0A=0x00 0x0B=0x00
   0x0C=0x3A 0x0D=0x00. (04/06 = 0x00 are driver-written LED2-off
   values, not defaults.)
+
+## crcfix95 pre-boot measurements (2026-12-11, crcfix94 boot)
+
+- **LED2 = front flash (CONFIRMED)**: userspace torch on LED2 only
+  (TORCH_LED2=0x33, ENABLE=0x0A) lit a light at the front of the
+  phone (user visual). LED1 = rear flash (sweep/strobe tests).
+- **Timeout table measured** by polling ENABLE mode-bit auto-clear
+  during strobes at 500 mA flash current (see TIMING_CFG row):
+  codes 0–9 linear 40 ms steps; codes 10–15 in 200 ms steps to
+  1600 ms. A linear-(code+1)·40 ms assumption (old driver cap
+  640 ms) is wrong above code 9.
+- LAST_FLASH (0x0D) remained 0x00 after all timing strobes.
+- FLAG1=0x01 (timeout bit) after every timeout-terminated strobe;
+  FLAG2 remained 0x00 throughout.
 
 ## Method / provenance
 
