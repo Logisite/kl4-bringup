@@ -695,7 +695,22 @@
 			clocks = <0x1a 0x09 0x16 0x19 0x1a>;
 			clock-names = "i2c", "source", "enable";
 			clock-frequency = <0x61a80>;
-			status = "disabled";
+			status = "okay";
+
+			/* Flash LED IC candidates (vendor DTBO fragment@12 on
+			 * i2c5). No mainline driver yet; nodes exist so userspace
+			 * i2c-dev can ID/poke the populated chip (OCP81375 per
+			 * vendor_boot driver strings; datasheet addr 0x63,
+			 * DTBO reg 0x65 - verify empirically). */
+			flash_ocp81375: flash@65 {
+				compatible = "ocs,ocp81375";
+				reg = <0x65>;
+			};
+
+			flash_aw36515: flash@64 {
+				compatible = "awinic,aw36515";
+				reg = <0x64>;
+			};
 		};
 
 		i2c@20220000 {
