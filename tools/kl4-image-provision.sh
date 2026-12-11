@@ -7,8 +7,12 @@
 #   - installs the built kernel modules into /lib/modules/<release> + depmod
 #   - pins the Plasma Mobile session (plasmalogin.conf)
 #   - stops system suspend (logind drop-in + masked sleep targets)
+#   - installs the NM WiFi power-save-off dispatcher (SC2355 firmware
+#     wedges its data path after 802.11 power-save sleep; see dispatcher)
 #   - installs the touch sleep hook (first-bind fallback only, never rebind)
 #   - installs + enables the removable kl4-autologin unit (local seat only)
+#   - installs + enables kl4-charge-hold (laptop-style 90% conservation
+#     when on adapter; polls tcpm partner, see unit + script in overlay)
 #   - installs the watchdog drop-in (reboot survives a frozen PID 1)
 #   - unmask irqbalance (a diag boot masks it temporarily)
 #   - enables sshd
@@ -105,12 +109,30 @@ fi
 	fi
 done
 
-# ---- 2b. autologin unit enabled, irqbalance unmasked ----------------------
+# ---- 2b. WiFi power-save-off dispatcher (root-owned) -----------------------
+# SC2355 (marlin3lite) firmware wedges RX/TX after 802.11 power-save sleep
+# while supplicant still reports completed + valid lease. Force power-save
+# off on every WiFi up via NM dispatcher. cp -a above preserves host
+# ownership, and NM ignores dispatcher scripts not owned by root, so
+# root-install it explicitly.
+if [ -f "$OVERLAY/etc/NetworkManager/dispatcher.d/99-kl4-wifi-powersave-off" ]; then
+	if [ "$CHECK" = 1 ]; then
+		say "[check] would root-install 99-kl4-wifi-powersave-off (0755 root:root)"
+	else
+		install -m 0755 -o root -g root \
+			"$OVERLAY/etc/NetworkManager/dispatcher.d/99-kl4-wifi-powersave-off" \
+			"$MNT/etc/NetworkManager/dispatcher.d/99-kl4-wifi-powersave-off"
+		say "installed WiFi power-save-off dispatcher (root:root 0755)"
+	fi
+fi
+
+# ---- 2c. autologin unit enabled, irqbalance unmasked ----------------------
 # The overlay only carries files, so the graphical.target wants-link is
 # created here.  Deleting the unit + pam file restores the plasmalogin
 # greeter (see the unit's comment).
 if [ "$CHECK" = 1 ]; then
 	say "[check] would enable kl4-autologin.service for graphical.target"
+	say "[check] would enable kl4-charge-hold.service for multi-user.target"
 	say "[check] would remove an irqbalance.service mask (diag boot)"
 else
 	mkdir -p "$MNT/etc/systemd/system/graphical.target.wants"
@@ -121,6 +143,9 @@ else
 	ln -sf /etc/systemd/system/kl4-arm-panic.service \
 		"$MNT/etc/systemd/system/multi-user.target.wants/kl4-arm-panic.service"
 	say "kl4-arm-panic enabled"
+	ln -sf /etc/systemd/system/kl4-charge-hold.service \
+		"$MNT/etc/systemd/system/multi-user.target.wants/kl4-charge-hold.service"
+	say "kl4-charge-hold enabled"
 	if [ -L "$MNT/etc/systemd/system/irqbalance.service" ] && \
 			[ "$(readlink "$MNT/etc/systemd/system/irqbalance.service")" = /dev/null ]; then
 		rm -f "$MNT/etc/systemd/system/irqbalance.service"
@@ -185,6 +210,7 @@ if [ "$CHECK" = 0 ]; then
 		echo "modules=$(find "$MNT/lib/modules/$REL" -name '*.ko*' 2>/dev/null | wc -l)"
 		echo "session=plasma-mobile"
 		echo "suspend=masked"
+		echo "wifi_powersave=off-dispatcher"
 	} > "$MNT/etc/kl4-image-version"
 	say "wrote /etc/kl4-image-version"
 fi

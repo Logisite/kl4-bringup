@@ -1,0 +1,21 @@
+#!/bin/sh
+# kl4: Unisoc SC2355 (marlin3lite) WiFi firmware wedges its data path
+# after 802.11 power-save sleep: supplicant stays "completed" and DHCP
+# lease is kept, but ARP/TX go dead (ping to gateway/host = 100% loss)
+# until power-save is turned off and the link is cycled. NM's default
+# (powersave=ignore -> driver default ON) triggers this in both headed
+# (Plasma idle) and headless idles. Force power-save OFF on every
+# WiFi interface-up event. Per-connection powersave=disable is also
+# set on the known profiles; this dispatcher covers any other SSID.
+dev="$1"
+action="$2"
+case "$dev" in
+wlan*|wl*)
+	case "$action" in
+	pre-up|up|connectivity-change|dhcp4-change)
+		iw dev "$dev" set power_save off 2>/dev/null
+		;;
+	esac
+	;;
+esac
+exit 0

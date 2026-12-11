@@ -1,0 +1,15 @@
+*
+!*/
+!*.sh
+!*.py
+!*.dts
+!*.md
+!*.conf
+!*.service
+!*.pam
+!kl4-touch-rebind
+!99-kl4-wifi-powersave-off
+*.blob
+*.img
+*.raw
+*.cpio.gz

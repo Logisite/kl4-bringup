@@ -10,13 +10,13 @@
 # online/charge_behaviour (see crcfix81 driver patch).
 #
 # Tunables via environment (systemd Environment= in the unit):
-#   KL4_HOLD_HI   inhibit at/above this capacity %   (default 85)
+#   KL4_HOLD_HI   inhibit at/above this capacity %   (default 90)
 #   KL4_HOLD_LO   resume at/below this capacity %   (default 60)
 #   KL4_HOLD_TEMP inhibit at/above this temp (0.1C) (default 450 = 45C)
 #   KL4_POLL_SECS poll interval                     (default 30)
 set -u
 
-HI=${KL4_HOLD_HI:-85}
+HI=${KL4_HOLD_HI:-90}
 LO=${KL4_HOLD_LO:-60}
 TEMP_INHIBIT=${KL4_HOLD_TEMP:-450}
 POLL=${KL4_POLL_SECS:-30}

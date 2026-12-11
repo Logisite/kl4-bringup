@@ -1,0 +1,14 @@
+[Unit]
+Description=KL4 charge conservation policy (laptop-style hold)
+After=multi-user.target
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/kl4-charge-hold.sh
+Restart=always
+RestartSec=5
+# FGU temp reads ~46-52C in normal use; keep the heat guard at 60C.
+Environment=KL4_HOLD_TEMP=600
+
+[Install]
+WantedBy=multi-user.target
