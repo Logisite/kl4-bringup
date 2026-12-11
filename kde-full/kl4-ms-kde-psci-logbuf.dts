@@ -652,9 +652,12 @@
 			clocks = <0x1a 0x0c 0x1b 0x03 0x19 0x06>;
 			clock-names = "spi", "source", "enable";
 			/* spi1 = IR blaster (dtbo_10 fragment@33:
-			 * DMA rx ch11 / tx ch12, 600 kHz). */
-			dmas = <0x12 0x0b 0x12 0x0c>;
-			dma-names = "rx_chn", "tx_chn";
+			 * 600 kHz). No dmas here: the AP DMA controller
+			 * (@56580000, AGDSP power domain) is disabled on
+			 * this path, so requesting channels defers spi1
+			 * probe forever; without DMA specifiers sprd-spi
+			 * falls back to PIO transfers.
+			 */
 			status = "okay";
 
 			irtx@0 {
