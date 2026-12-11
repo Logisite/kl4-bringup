@@ -2605,7 +2605,9 @@
 						compatible = "sprd,bluetooth-sipc";
 						reg = <0x0a 0x0b>;
 						sprd,channel-name = "wcn_bt";
-						local-bd-address = [00 00 00 00 00 00];
+						/* 02:4B:59:32:00:02 (bdaddr_t LSB-first); vendor
+						 * DTBO placeholder was all-zero (unconfigured). */
+						local-bd-address = [02 00 32 59 4b 02];
 					};
 
 					fm@13 {

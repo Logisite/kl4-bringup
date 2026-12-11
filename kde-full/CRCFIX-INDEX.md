@@ -130,6 +130,7 @@ here plus a WORK-JOURNAL entry. Full evidence: `WORK-JOURNAL.md` in
 | `crcfix89-power-pd-cal-shifts` (module-only) | `sc27xx_pd`: efuse cal shifts per-SoC (SC2730 9/12/7) + skip RTRIM write for SC2730. | module only (blob identical to crcfix88) | **Verified:** PMIC CC attach detected (STATUS=ATTACHED_SNK, DBG1 VBUS_OK); tcpm sink registers. |
 | `crcfix90-power-battpsy` | Skip stub `bq256xx-battery` psy for SC76930 (UPower showed 0% from it; real gauge is sc27xx-fgu). | kernel source (builtin) | Blob sha `95ff44f7…`. **Verified:** psy gone, FGU is the battery device. |
 | `crcfix91-power-sc76930-ce` | SC76930 charge-enable GPIO active-low (was disabling all charging). | kernel source (builtin) | Blob sha `34d83509…`. **Verified 2026-12-11:** charging flows (+237..+332mA on PC SDP at idle); conservation toggle + hold policy work. |
+| `crcfix92-bt-linkpolicy-bdaddr` | BT: `HCI_QUIRK_BROKEN_LINK_POLICY` (skip Write Default Link Policy; Marlin3 rejects 0x000d, aborting init) set by btsprdsipc; DTS `local-bd-address=[02 00 32 59 4b 02]` (was all-zero → unconfigured). | kernel source + module + psci DTS | Blob sha `9c73a36f…`. **Pending boot test.** Pre-patch live evidence: firmware accepts converted pskey/rf blobs (0xfca0/a2 Success), full init OK until link-policy step. |
 
 ## KDE handoff artifacts (not a mass-storage test)
 

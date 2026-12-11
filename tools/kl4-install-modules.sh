@@ -27,7 +27,8 @@ STAGE=$ROOT/tmp/mods
 PHONE=${KL4_PHONE:-root@192.168.42.2}
 KEY=${KL4_KEY:-$HOME/.ssh/id_ed25519}
 SSH_OPTS=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-	-o BatchMode=yes -o ConnectTimeout=8 -i "$KEY")
+	-o BatchMode=yes -o ConnectTimeout=8 -o KexAlgorithms=curve25519-sha256 \
+	-i "$KEY")
 MAKE_ARGS=(ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-)
 
 DO_BUILD=0
