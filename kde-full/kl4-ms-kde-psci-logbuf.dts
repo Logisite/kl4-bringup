@@ -2817,6 +2817,15 @@
 		i2c5 = "/soc/i2c@20210000";
 		i2c6 = "/soc/i2c@20220000";
 		i2c7 = "/soc/i2c@641a0000";
+		/* Stable SPI bus numbering: touch host (20150000) must be
+		 * spi0 as on working boots (omnivision_tcm expects the
+		 * touch device on spi0); IR host (20130000) is spi1.
+		 */
+		spi0 = "/soc/spi@20150000";
+		spi1 = "/soc/spi@20130000";
+		spi2 = "/soc/spi@20120000";
+		spi3 = "/soc/spi@20140000";
+		spi4 = "/soc/spi@64200000";
 	};
 	psci {
 		compatible = "arm,psci-1.0";
