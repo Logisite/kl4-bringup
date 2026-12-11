@@ -617,6 +617,15 @@
 			clocks = <0x1a 0x08 0x16 0x19 0x0d>;
 			clock-names = "i2c", "source", "enable";
 			clock-frequency = <0x61a80>;
+			/* RESET_AP_APB_I2C4_SOFT_RST=12 on apapb-gate (0x19);
+			 * vendor DTBO/base uses the same index. Without this the
+			 * controller stays in reset on the RAM-boot path.
+			 */
+			resets = <0x19 0x0c>;
+			reset-names = "i2c_rst";
+			/* KL4 has no device on i2c4 (SGM41516 fragment belongs to
+			 * other DTBO variants; KL4 charger is SC76930 on i2c6).
+			 */
 			status = "disabled";
 		};
 
@@ -696,7 +705,24 @@
 			clocks = <0x1a 0x0a 0x16 0x19 0x1b>;
 			clock-names = "i2c", "source", "enable";
 			clock-frequency = <0x61a80>;
-			status = "disabled";
+			/* RESET_AP_APB_I2C6_SOFT_RST=27 on apapb-gate (0x19) */
+			resets = <0x19 0x1b>;
+			reset-names = "i2c_rst";
+			status = "okay";
+
+			/* SC76930 charger (vendor DTBO dtbo_10/11: i2c6 @0x6a) */
+			sc76930@6a {
+				compatible = "sc,sc76930";
+				reg = <0x6a>;
+				monitored-battery = <&battery>;
+				charge-enable-gpios = <&ap_gpio 0x3e 0x00>;
+
+				vddvbus: usb-otg-vbus {
+					regulator-name = "vddusb33";
+					regulator-min-microvolt = <0x4c4b40>;
+					regulator-max-microvolt = <0x4c4b40>;
+				};
+			};
 		};
 
 		mmc@201a0000 {
@@ -1081,6 +1107,10 @@
 			resets = <0x11 0x09>;
 			memory-region = <0x36>;
 			firmware-name = "sprd/pm_bootcode.bin", "sprd/pm_sys.bin";
+			/* crcfix79: disabled until the pm_sys_a split is solved -
+			 * bad split files in /lib/firmware wedged boot at pmsys.
+			 */
+			status = "disabled";
 
 			sipc {
 				#address-cells = <0x01>;
@@ -1289,7 +1319,7 @@
 			status = "disabled";
 		};
 
-		gpio@641b0000 {
+		ap_gpio: gpio@641b0000 {
 			compatible = "sprd,ums9230-gpio", "sprd,sc9860-gpio";
 			reg = <0x641b0000 0x10000>;
 			gpio-controller;
@@ -1379,7 +1409,6 @@
 
 					pddelta-calib@2 {
 						reg = <0x02 0x02>;
-						bits = <0x07 0x07>;
 						phandle = <0x45>;
 					};
 
@@ -1389,20 +1418,22 @@
 						phandle = <0x42>;
 					};
 
-					pdrc-calib@7 {
-						reg = <0x07 0x01>;
-						bits = <0x01 0x07>;
+					pdrc-calib@6 {
+						reg = <0x06 0x02>;
 						phandle = <0x44>;
 					};
 
-					typec-calib@1a {
+					typec_cc1_cal: typec-cc1-cal@d1 {
 						reg = <0x1a 0x02>;
 						phandle = <0x47>;
 					};
 
-					pdref-calib@1f {
-						reg = <0x1f 0x01>;
-						bits = <0x04 0x04>;
+					typec_cc2_cal: typec-cc2-cal@d2 {
+						reg = <0x1a 0x02>;
+					};
+
+					pdref-calib@1e {
+						reg = <0x1e 0x02>;
 						phandle = <0x46>;
 					};
 
@@ -1449,8 +1480,9 @@
 					reg = <0xe00 0x380>;
 					interrupt-parent = <0x3c>;
 					interrupts = <0x09 0x08>;
-					nvmem-cells = <0x44 0x45 0x46 0x47 0x47>;
+					nvmem-cells = <0x44 0x45 0x46 0x47 &typec_cc2_cal>;
 					nvmem-cell-names = "pdrc_calib", "pddelta_calib", "pdref_calib", "typec_cc1_cal", "typec_cc2_cal";
+					vbus-supply = <&vddvbus>;
 					status = "okay";
 
 					connector {
@@ -1583,7 +1615,7 @@
 						regulator-ramp-delay = <0x61a8>;
 					};
 
-					ldo-vddwcn {
+					ldo_vddwcn: ldo-vddwcn {
 						regulator-name = "vddwcn";
 						regulator-min-microvolt = <0xdbba0>;
 						regulator-max-microvolt = <0x1c2708>;
@@ -1641,7 +1673,7 @@
 						regulator-ramp-delay = <0x61a8>;
 					};
 
-					ldo-vddsim2 {
+					ldo_vddsim2: ldo-vddsim2 {
 						regulator-name = "vddsim2";
 						regulator-min-microvolt = <0x124f80>;
 						regulator-max-microvolt = <0x393870>;
@@ -1680,7 +1712,7 @@
 						regulator-always-on;
 					};
 
-					ldo-vddwifipa {
+					ldo_vddwifipa: ldo-vddwifipa {
 						regulator-name = "vddwifipa";
 						regulator-min-microvolt = <0x124f80>;
 						regulator-max-microvolt = <0x393870>;
@@ -1953,7 +1985,7 @@
 			clocks = <0x31 0x18>;
 			phys = <0x59>;
 			status = "okay";
-			dr_mode = "peripheral";
+			dr_mode = "otg";
 			usb-role-switch;
 			role-switch-default-mode = "peripheral";
 
@@ -2529,6 +2561,13 @@
 		resets = <0x11 0x06>;
 		power-domains = <0x24 0x18>;
 		wakeup-source;
+		/* KL4 vendor DTBO: merlion-chip-en-gpios 0x76, merlion-rst-gpios 0x75;
+		 * supplies vddwcn / vddsim2 (dcxo1v8) / vddwifipa. */
+		enable-gpios = <&ap_gpio 0x76 0x00>;
+		reset-gpios = <&ap_gpio 0x75 0x01>;
+		vdd-supply = <&ldo_vddwcn>;
+		vddwifipa-supply = <&ldo_vddwifipa>;
+		dcxo1v8-supply = <&ldo_vddsim2>;
 		status = "okay";
 
 		btwf {
@@ -2737,7 +2776,7 @@
 		 * phone never enumerates - it looks exactly like a missed jump).
 		 * The initramfs init forwards /proc/kmsg to /dev/ttyGS0 once the
 		 * gadget is up, so kernel logs still reach the host. */
-		bootargs = "nokaslr earlycon console=tty0 loglevel=8 clk_ignore_unused pd_ignore_unused regulator_ignore_unused rdinit=/init panic=5 printk.always_kmsg_dump=1 selinux=0 systemd.mask=systemd-firstboot.service initcall_debug softlockup_panic=1 watchdog_thresh=5 hung_task_panic=1 hung_task_timeout_secs=60 panic_on_oops=1 log_buf_len=8M";
+		bootargs = "nokaslr earlycon console=tty0 loglevel=8 clk_ignore_unused pd_ignore_unused regulator_ignore_unused rdinit=/init panic=5 printk.always_kmsg_dump=1 selinux=0 systemd.mask=systemd-firstboot.service initcall_debug watchdog_thresh=5 hung_task_timeout_secs=60 log_buf_len=8M kl4.auto";
 		linux,initrd-start = <0x00 0xc340c000>;
 		linux,initrd-end = <0x00 0xc34d0af0>;
 
@@ -2780,13 +2819,20 @@
 		};
 	};
 
-	battery {
+	battery: battery {
 		compatible = "simple-battery";
 		charge-full-design-microamp-hours = <0x4c4b40>;
 		charge-term-current-microamp = <0x30d40>;
 		constant-charge-voltage-max-microvolt = <0x432380>;
+		/* vendor FCHG ceiling (charge-fchg-current 3.0A in DTBO);
+		 * property name per power_supply_core battery-info parser.
+		 */
+		constant-charge-current-max-microamp = <0x2dc6c0>;
+		precharge-current-microamp = <0x2bf20>;
 		voltage-min-design-microvolt = <0x34a490>;
 		factory-internal-resistance-micro-ohms = <0x21728>;
+		/* from vendor DTBO battery node (KL4): (uV, capacity%) pairs */
+		ocv-capacity-table-0 = <0x446ba0 0x64 0x433320 0x5f 0x425860 0x5a 0x4171e8 0x55 0x407bd0 0x50 0x3f89a0 0x4b 0x3ea328 0x46 0x3dd038 0x41 0x3d10d0 0x3c 0x3c4d80 0x37 0x3b6320 0x32 0x3ae620 0x2d 0x3a8090 0x28 0x3a3270 0x23 0x39f3f0 0x1e 0x39a5d0 0x19 0x394bf8 0x14 0x3901c0 0x0f 0x387138 0x0a 0x384a28 0x05 0x33e140 0x00>;
 		ocv-capacity-celsius = <0x14>;
 		phandle = <0x43>;
 	};

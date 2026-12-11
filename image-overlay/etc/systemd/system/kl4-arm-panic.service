@@ -1,0 +1,12 @@
+[Unit]
+Description=KL4: arm panic-on-hang for the shutdown path
+After=multi-user.target
+Wants=multi-user.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c "sysctl -w kernel.hung_task_panic=1 kernel.softlockup_panic=1"
+
+[Install]
+WantedBy=multi-user.target

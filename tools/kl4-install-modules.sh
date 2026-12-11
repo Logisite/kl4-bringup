@@ -122,6 +122,12 @@ make -C "$OUT" "${MAKE_ARGS[@]}" INSTALL_MOD_PATH="$STAGE" INSTALL_MOD_STRIP=1 m
 # (and dangling) on the phone.
 rm -f "$STAGE/lib/modules/$REL/build" "$STAGE/lib/modules/$REL/source"
 
+# Record the kernel config these modules were built with.  CONFIG_MODVERSIONS
+# is off, so vermagic does not change when the config does: stale modules load
+# silently and crash with wrong struct offsets (tools/kl4-check-modules.sh).
+sha256sum "$OUT/.config" | cut -d' ' -f1 \
+	> "$STAGE/lib/modules/$REL/.kl4-config-hash"
+
 SIZE=$(du -sh "$STAGE/lib/modules/$REL" | cut -f1)
 say "staged $SIZE -> $PHONE:/lib/modules/$REL"
 

@@ -117,6 +117,10 @@ else
 	ln -sf /etc/systemd/system/kl4-autologin.service \
 		"$MNT/etc/systemd/system/graphical.target.wants/kl4-autologin.service"
 	say "kl4-autologin enabled"
+	mkdir -p "$MNT/etc/systemd/system/multi-user.target.wants"
+	ln -sf /etc/systemd/system/kl4-arm-panic.service \
+		"$MNT/etc/systemd/system/multi-user.target.wants/kl4-arm-panic.service"
+	say "kl4-arm-panic enabled"
 	if [ -L "$MNT/etc/systemd/system/irqbalance.service" ] && \
 			[ "$(readlink "$MNT/etc/systemd/system/irqbalance.service")" = /dev/null ]; then
 		rm -f "$MNT/etc/systemd/system/irqbalance.service"

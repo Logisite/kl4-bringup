@@ -64,7 +64,18 @@ grep -aE 'RESULT=' "$ROOT/logs/boot-kde-touch-blob.log" | tail -1
 [ "$BOOT_RC" = 0 ] || die "blob boot failed (rc=$BOOT_RC, see logs/boot-kde-touch-blob.log)"
 
 say "2/4 waiting for the USB gadget"
-for i in $(seq 1 20); do lsusb -d 1d6b:0104 >/dev/null 2>&1 && break; sleep 2; done
+# If Android comes back while we wait, the RAM boot is gone (the phone
+# rebooted into the bootloader's default) - fail now instead of waiting.
+fell_back_to_android() {
+	lsusb -d 18d1:4ee8 >/dev/null 2>&1 || adb devices 2>/dev/null | grep -qw device
+}
+for i in $(seq 1 20); do
+	lsusb -d 1d6b:0104 >/dev/null 2>&1 && break
+	if fell_back_to_android; then
+		die "phone came back as Android - the RAM boot did not stick"
+	fi
+	sleep 2
+done
 lsusb -d 1d6b:0104 >/dev/null 2>&1 || die "gadget did not enumerate"
 
 CAP_PID=""
@@ -113,6 +124,9 @@ for i in $(seq 1 60); do
 		-i "$HOME/.ssh/id_ed25519" root@192.168.42.2 true 2>/dev/null; then
 		UP=1
 		break
+	fi
+	if fell_back_to_android; then
+		die "phone came back as Android while waiting for ssh - Fedora did not start"
 	fi
 	sleep 2
 done
