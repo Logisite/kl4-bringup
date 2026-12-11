@@ -697,19 +697,21 @@
 			clock-frequency = <0x61a80>;
 			status = "okay";
 
-			/* Flash LED IC candidates (vendor DTBO fragment@12 on
-			 * i2c5). No mainline driver yet; nodes exist so userspace
-			 * i2c-dev can ID/poke the populated chip (OCP81375 per
-			 * vendor_boot driver strings; datasheet addr 0x63,
-			 * DTBO reg 0x65 - verify empirically). */
-			flash_ocp81375: flash@65 {
+			/* Flash LED IC: OCP81375 (vendor DTBO fragment@12 on
+			 * i2c5 lists it at 0x65 and AW36515 at 0x64, but the
+			 * populated chip answers at 0x63 - proved by userspace
+			 * i2c-dev DEVICE_ID/register reads on crcfix93). */
+			flash_ocp81375: flash@63 {
 				compatible = "ocs,ocp81375";
-				reg = <0x65>;
-			};
+				reg = <0x63>;
 
-			flash_aw36515: flash@64 {
-				compatible = "awinic,aw36515";
-				reg = <0x64>;
+				led {
+					function = "flash";
+					color = <0x00>; /* LED_COLOR_ID_WHITE */
+					led-max-microamp = <250000>;
+					flash-max-microamp = <1000000>;
+					flash-max-timeout-us = <640000>;
+				};
 			};
 		};
 
