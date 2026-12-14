@@ -160,6 +160,8 @@ here plus a WORK-JOURNAL entry. Full evidence: `WORK-JOURNAL.md` in
 
 | `crcfix104-audiochain` | DTS-only on crcfix101 Image: crcfix103 + enable pcm-platform, ums9230-vbc routing, digital codec, audio card (modem DAI stays disabled). Prepared, pending boot test. | psci DTS | Blob sha `d610a7c8…`. |
 
+| `crcfix105-camwrap` | DTS-only on crcfix101 Image: crcfix104 + labelled camera regulators + disabled sprd,sensor-main/sub wrapper nodes (vendor rails/GPIOs/clocks; no driver binds, nothing powered). Prepared for model-ID probe reads. | psci DTS | Blob sha `f8e4860e…`. **Prepared, pending boot test.** |
+
 ## Throughput summary (ECM, crcfix28+ kernel)
 
 - nominal burst: 1 MiB host->phone in 0.83 s (~1.2 MB/s)

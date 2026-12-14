@@ -577,11 +577,32 @@
 			clocks = <0x1a 0x04 0x16 0x19 0x09>;
 			clock-names = "i2c", "source", "enable";
 			clock-frequency = <0x61a80>;
-			/* Camera main sensor bus (dtbo_10 fragment@10).
-			 * No sensor node/driver yet - bus only, nothing
-			 * powers a sensor chip.
-			 */
+			/* Camera main sensor bus (dtbo_10 fragment@10). */
 			status = "okay";
+			#address-cells = <0x01>;
+			#size-cells = <0x00>;
+
+			/* Vendor wrapper (sprd,sensor-main @0x20 is the
+			 * bus mux/regulator description, NOT a chip ID).
+			 * Disabled until the model-ID probe script drives
+			 * rails/reset/clocks in the vendor order.
+			 */
+			sensor_main: sensor-main@20 {
+				compatible = "sprd,sensor-main";
+				reg = <0x20>;
+				clock-names = "clk_src", "sensor_eb", "clk_96m",
+						"clk_76m8", "clk_48m", "clk_26m";
+				clocks = <0x2f 0x02>, <0x27 0x0d>, <0x1b 0x04>,
+						<0x1b 0x10>, <0x1b 0x05>, <0x16>;
+				vddio-supply = <&ldo_vddcamio>;
+				vddcama-supply = <&ldo_vddcama0>;
+				vddcamd-supply = <&ldo_vddcamd0>;
+				vddcammot-supply = <&ldo_vddcammot>;
+				reset-gpios = <&ap_gpio 0x2c 0x00>;
+				power-down-gpios = <&ap_gpio 0x2f 0x00>;
+				sprd,phyid = <0x02>;
+				status = "disabled";
+			};
 		};
 
 		i2c@200e0000 {
@@ -593,6 +614,25 @@
 			clock-frequency = <0x61a80>;
 			/* Camera sub sensor bus (dtbo_10 fragment@11). */
 			status = "okay";
+			#address-cells = <0x01>;
+			#size-cells = <0x00>;
+
+			sensor_sub: sensor-sub@20 {
+				compatible = "sprd,sensor-sub";
+				reg = <0x20>;
+				clock-names = "clk_src", "sensor_eb", "clk_96m",
+						"clk_76m8", "clk_48m", "clk_26m";
+				clocks = <0x2f 0x03>, <0x27 0x0c>, <0x1b 0x04>,
+						<0x1b 0x10>, <0x1b 0x05>, <0x16>;
+				vddio-supply = <&ldo_vddcamio>;
+				vddcama-supply = <&ldo_vddcama1>;
+				vddcamd-supply = <&ldo_vddcamd1>;
+				vddcammot-supply = <&ldo_vddcammot>;
+				reset-gpios = <&ap_gpio 0x29 0x00>;
+				power-down-gpios = <&ap_gpio 0x28 0x00>;
+				sprd,phyid = <0x00>;
+				status = "disabled";
+			};
 		};
 
 		i2c@200f0000 {
@@ -1679,7 +1719,7 @@
 						regulator-always-on;
 					};
 
-					ldo-vddcamio {
+					ldo_vddcamio: ldo-vddcamio {
 						regulator-name = "vddcamio";
 						regulator-min-microvolt = <0x124f80>;
 						regulator-max-microvolt = <0x1bec70>;
@@ -1693,14 +1733,14 @@
 						regulator-ramp-delay = <0x61a8>;
 					};
 
-					ldo-vddcamd1 {
+					ldo_vddcamd1: ldo-vddcamd1 {
 						regulator-name = "vddcamd1";
 						regulator-min-microvolt = <0xdbba0>;
 						regulator-max-microvolt = <0x14d408>;
 						regulator-ramp-delay = <0x61a8>;
 					};
 
-					ldo-vddcamd0 {
+					ldo_vddcamd0: ldo-vddcamd0 {
 						regulator-name = "vddcamd0";
 						regulator-min-microvolt = <0xdbba0>;
 						regulator-max-microvolt = <0x14d408>;
@@ -1723,21 +1763,21 @@
 						regulator-always-on;
 					};
 
-					ldo-vddcama0 {
+					ldo_vddcama0: ldo-vddcama0 {
 						regulator-name = "vddcama0";
 						regulator-min-microvolt = <0x124f80>;
 						regulator-max-microvolt = <0x393870>;
 						regulator-ramp-delay = <0x61a8>;
 					};
 
-					ldo-vddcama1 {
+					ldo_vddcama1: ldo-vddcama1 {
 						regulator-name = "vddcama1";
 						regulator-min-microvolt = <0x124f80>;
 						regulator-max-microvolt = <0x393870>;
 						regulator-ramp-delay = <0x61a8>;
 					};
 
-					ldo-vddcammot {
+					ldo_vddcammot: ldo-vddcammot {
 						regulator-name = "vddcammot";
 						regulator-min-microvolt = <0x124f80>;
 						regulator-max-microvolt = <0x393870>;
