@@ -464,7 +464,11 @@
 	};
 
 	audio-dsp {
-		status = "disabled";
+		/* Power-domain provider only (crcfix107): power_on sets
+		 * the access bit + mailbox wakeup; it does NOT load or
+		 * start DSP firmware (no rproc in sprd-agdsp.c).
+		 */
+		status = "okay";
 		compatible = "sprd,ums9230-agdsp";
 		sprd,syscon-aon-apb = <0x0e>;
 		mboxes = <0x0f 0x05>;

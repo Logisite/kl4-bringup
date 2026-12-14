@@ -164,6 +164,8 @@ here plus a WORK-JOURNAL entry. Full evidence: `WORK-JOURNAL.md` in
 
 | `crcfix106-sensorprobe` | New temp probe driver (powers wrapper sensors in vendor order, reads ID candidate regs, powers down) + wrappers enabled. On crcfix105 Image+modules (probe module installed, 906). | kernel module + psci DTS | Blob sha `961ed52d…`. **Boot-tested 2026-12-14:** wrappers probed rc=0 but reads uniform stale (main 0x7f, sub 0xff) — addressing/polarity/clock-id iteration needed (crcfix107 prep). Audio digital codec deferred-timeout on clock; card -22. |
 
+| `crcfix107-audiodomain` | DTS-only on crcfix101 Image: crcfix106 + enable sprd,ums9230-agdsp power-domain provider (power switch only, no firmware start in sprd-agdsp.c) so digital codec clock can enable. Prepared, pending boot test. | psci DTS | Blob sha `c5d9d111…`. |
+
 ## Throughput summary (ECM, crcfix28+ kernel)
 
 - nominal burst: 1 MiB host->phone in 0.83 s (~1.2 MB/s)
