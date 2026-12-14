@@ -162,7 +162,7 @@ here plus a WORK-JOURNAL entry. Full evidence: `WORK-JOURNAL.md` in
 
 | `crcfix105-camwrap` | DTS-only on crcfix101 Image: crcfix104 + labelled camera regulators + disabled sprd,sensor-main/sub wrapper nodes (vendor rails/GPIOs/clocks; no driver binds, nothing powered). Prepared for model-ID probe reads. | psci DTS | Blob sha `f8e4860e…`. **Prepared, pending boot test.** |
 
-| `crcfix106-sensorprobe` | New temp probe driver (powers wrapper sensors in vendor order, reads ID candidate regs, powers down) + wrappers enabled. On crcfix105 Image+modules (probe module installed, 906). | kernel module + psci DTS | Blob sha `961ed52d…`. **Prepared, pending boot test:** dmesg ID reads for main/sub. |
+| `crcfix106-sensorprobe` | New temp probe driver (powers wrapper sensors in vendor order, reads ID candidate regs, powers down) + wrappers enabled. On crcfix105 Image+modules (probe module installed, 906). | kernel module + psci DTS | Blob sha `961ed52d…`. **Boot-tested 2026-12-14:** wrappers probed rc=0 but reads uniform stale (main 0x7f, sub 0xff) — addressing/polarity/clock-id iteration needed (crcfix107 prep). Audio digital codec deferred-timeout on clock; card -22. |
 
 ## Throughput summary (ECM, crcfix28+ kernel)
 
