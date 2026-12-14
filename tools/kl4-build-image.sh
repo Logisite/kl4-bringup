@@ -78,6 +78,12 @@ done
 [ "$missing" = 0 ] || { echo "config is incomplete - aborting" >&2; exit 3; }
 echo "   ok ($(grep -c '^CONFIG_' "$OUT/.config") CONFIG lines)"
 
+# Snapshot the exact config about to be built (2026-12-14: a wrong-arch
+# raw `make` once mangled build/.config via syncconfig; backups make
+# recovery a copy instead of a reconstruction).
+cp -p "$OUT/.config" "$OUT/.config.bak-$(date +%Y%m%d-%H%M%S)" && \
+	echo "   config snapshot saved"
+
 if [ "$ONLY" = 1 ]; then
 	echo "== reconfig only, not building"
 	exit 0

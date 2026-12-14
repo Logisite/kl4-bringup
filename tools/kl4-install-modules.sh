@@ -107,6 +107,26 @@ if [ "$DO_LIST" = 1 ]; then
 fi
 
 if [ "$DO_BUILD" = 1 ]; then
+	# Preflight (added 2026-12-14): snapshot .config, and refuse to
+	# build if it no longer matches the config embedded in the
+	# Image these modules will pair with. A raw x86 `make` once
+	# regenerated build/.config for the wrong arch via syncconfig;
+	# the hash check catches that class of error before building.
+	cp -p "$OUT/.config" "$OUT/.config.bak-$(date +%Y%m%d-%H%M%S)" \
+		|| die "cannot backup build/.config"
+	if [ -s "$OUT/arch/arm64/boot/Image" ]; then
+		mkdir -p "$ROOT/tmp"
+		imgcfg=$(mktemp "$ROOT/tmp/kl4-imgcfg.XXXXXX") \
+			|| die "mktemp failed"
+		"$SRC/scripts/extract-ikconfig" \
+			"$OUT/arch/arm64/boot/Image" >"$imgcfg" \
+			|| { rm -f "$imgcfg"; die "extract-ikconfig from Image failed"; }
+		imghash=$(sha256sum "$imgcfg" | cut -d' ' -f1)
+		rm -f "$imgcfg"
+		cfghash=$(sha256sum "$OUT/.config" | cut -d' ' -f1)
+		[ "$imghash" = "$cfghash" ] || die "build/.config sha $cfghash does not match Image embedded config $imghash - refusing to build (restore .config via extract-ikconfig from the Image)"
+		say "config preflight ok (sha ${cfghash:0:8} matches Image)"
+	fi
 	say "building modules (-j$(nproc))"
 	make -C "$OUT" "${MAKE_ARGS[@]}" -j"$(nproc)" modules \
 		|| die "module build failed"

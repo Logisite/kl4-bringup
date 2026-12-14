@@ -605,6 +605,7 @@
 				reset-gpios = <&ap_gpio 0x2c 0x00>;
 				power-down-gpios = <&ap_gpio 0x2f 0x00>;
 				sprd,phyid = <0x02>;
+				power-domains = <0x24 0x0c>;
 				/* Probe driver powers/reads/logs, then
 				 * powers down (crcfix106). */
 				status = "okay";
@@ -637,6 +638,7 @@
 				reset-gpios = <&ap_gpio 0x29 0x00>;
 				power-down-gpios = <&ap_gpio 0x28 0x00>;
 				sprd,phyid = <0x00>;
+				power-domains = <0x24 0x0c>;
 				status = "okay";
 			};
 		};
