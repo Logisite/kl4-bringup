@@ -156,6 +156,8 @@ here plus a WORK-JOURNAL entry. Full evidence: `WORK-JOURNAL.md` in
 |---|---|---|---|
 | `crcfix102-camprobe` | DTS-only on crcfix101 Image: enable sprd camsys + camera i2c0/i2c1 buses (probe-only; no sensor nodes/drivers, so no sensor is powered; ISP node already enabled). Modules unchanged. | psci DTS | Blob sha `e036a684…`. **Pending boot test via kl4-boot-latest.sh:** camsys/isp probe + media entities, empty pipeline expected. |
 
+| `crcfix103-cam-audio-probe` | DTS-only on crcfix101 Image: crcfix102 (camsys+i2c0/i2c1 enable) + SC2730 analog codec enable (probe-only; card still needs digital-codec/VBC paths). | psci DTS | Blob sha `bf4a631b…`. **Prepared, pending boot test** (supersedes crcfix102 for testing). |
+
 ## Throughput summary (ECM, crcfix28+ kernel)
 
 - nominal burst: 1 MiB host->phone in 0.83 s (~1.2 MB/s)

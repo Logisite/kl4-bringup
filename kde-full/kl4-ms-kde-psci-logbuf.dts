@@ -1576,7 +1576,11 @@
 					compatible = "sprd,sc2730-audio-codec";
 					reg = <0x1000>;
 					#sound-dai-cells = <0x01>;
-					status = "disabled";
+					/* Analog codec probe only (crcfix103):
+					 * registers the PMIC codec DAI; the card
+					 * also needs digital-codec/VBC paths.
+					 */
+					status = "okay";
 				};
 
 				vibrator@1b90 {
