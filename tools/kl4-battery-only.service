@@ -1,0 +1,11 @@
+[Unit]
+Description=KL4 persistent battery-only charge guard
+After=multi-user.target
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/kl4-battery-guard.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

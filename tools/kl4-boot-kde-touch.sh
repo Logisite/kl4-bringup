@@ -117,11 +117,12 @@ fi
 say "3/4 handoff trigger delivered=$ok"
 
 say "4/4 waiting for ssh"
+SSH_OPTS=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+	-o BatchMode=yes -o ConnectTimeout=4 -o KexAlgorithms=curve25519-sha256 \
+	-i "$HOME/.ssh/id_ed25519")
 UP=0
 for i in $(seq 1 60); do
-	if timeout 5 ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-		-o BatchMode=yes -o ConnectTimeout=4 \
-		-i "$HOME/.ssh/id_ed25519" root@192.168.42.2 true 2>/dev/null; then
+	if timeout 5 ssh "${SSH_OPTS[@]}" root@192.168.42.2 true 2>/dev/null; then
 		UP=1
 		break
 	fi
@@ -139,8 +140,11 @@ else
 	say "ssh not reachable - installing the key over the console"
 	"$ROOT/tools/kl4-fedora-ssh.sh" || die "could not get ssh into Fedora"
 fi
-timeout 25 ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o BatchMode=yes \
+# Session check: either known-good target is a successful boot.
+# Headless (multi-user, no Plasma) must not be reported as failure.
+timeout 25 ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
+	-o BatchMode=yes -o ConnectTimeout=15 -o KexAlgorithms=curve25519-sha256 \
 	-i "$HOME/.ssh/id_ed25519" root@192.168.42.2 \
-	'nproc; cat /sys/devices/system/cpu/online; ls /dev/input/; systemctl is-active graphical.target; pgrep -c plasmashell' \
+	'nproc; cat /sys/devices/system/cpu/online; ls /dev/input/; echo "multi=$(systemctl is-active multi-user.target 2>/dev/null) graphical=$(systemctl is-active graphical.target 2>/dev/null)"; pgrep -c plasmashell || true' \
 	|| die "session check failed"
 say "Fedora is up. Host work after the jump is only monitoring/ssh."

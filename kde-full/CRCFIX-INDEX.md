@@ -150,6 +150,12 @@ here plus a WORK-JOURNAL entry. Full evidence: `WORK-JOURNAL.md` in
 - Image layout (verified from the raw image): p1 34816+1024000 FAT (ESP), p2 1058816+4096000 ext4, p3 5154816+19464192 Btrfs (fsid matches the handoff UUID).
 - ACM alternative path test: with the ttyGS0 console shell stopped and both ttys in raw mode, a 1 MiB host write delivered ~1 byte (receiver `dd` got 1 B in 1.78 s). Inconclusive - the tty path needs more work (line discipline / ownership), parked with the phone.
 
+## crcfix102-camprobe
+
+| Build | Change | Carries | Verdict |
+|---|---|---|---|
+| `crcfix102-camprobe` | DTS-only on crcfix101 Image: enable sprd camsys + camera i2c0/i2c1 buses (probe-only; no sensor nodes/drivers, so no sensor is powered; ISP node already enabled). Modules unchanged. | psci DTS | Blob sha `e036a684…`. **Pending boot test via kl4-boot-latest.sh:** camsys/isp probe + media entities, empty pipeline expected. |
+
 ## Throughput summary (ECM, crcfix28+ kernel)
 
 - nominal burst: 1 MiB host->phone in 0.83 s (~1.2 MB/s)

@@ -81,7 +81,7 @@ done
 
 echo "== testing key login"
 if timeout 15 ssh -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-	-o BatchMode=yes -i "$KEY" "root@$PHONE_IP" 'echo SSH_OK; uname -s; uptime' 2>/dev/null; then
+	-o BatchMode=yes -o KexAlgorithms=curve25519-sha256 -i "$KEY" "root@$PHONE_IP" 'echo SSH_OK; uname -s; uptime' 2>/dev/null; then
 	echo "done - ssh root@$PHONE_IP works"
 	exit 0
 fi

@@ -577,7 +577,11 @@
 			clocks = <0x1a 0x04 0x16 0x19 0x09>;
 			clock-names = "i2c", "source", "enable";
 			clock-frequency = <0x61a80>;
-			status = "disabled";
+			/* Camera main sensor bus (dtbo_10 fragment@10).
+			 * No sensor node/driver yet - bus only, nothing
+			 * powers a sensor chip.
+			 */
+			status = "okay";
 		};
 
 		i2c@200e0000 {
@@ -587,7 +591,8 @@
 			clocks = <0x1a 0x05 0x16 0x19 0x0a>;
 			clock-names = "i2c", "source", "enable";
 			clock-frequency = <0x61a80>;
-			status = "disabled";
+			/* Camera sub sensor bus (dtbo_10 fragment@11). */
+			status = "okay";
 		};
 
 		i2c@200f0000 {
@@ -1063,7 +1068,11 @@
 			sprd,syscon-mm-ahb = <0x32>;
 			sprd,syscon-anlg-phy = <0x33>;
 			iommus = <0x34>;
-			status = "disabled";
+			/* Probe-only enable (crcfix102): registers CSI/DCAM
+			 * media entities with an empty pipeline; no sensor
+			 * subdevs exist yet, so no sensor is powered.
+			 */
+			status = "okay";
 		};
 
 		iommu@3e00f000 {
@@ -1161,10 +1170,14 @@
 			resets = <0x11 0x09>;
 			memory-region = <0x36>;
 			firmware-name = "sprd/pm_bootcode.bin", "sprd/pm_sys.bin";
-			/* crcfix79: disabled until the pm_sys_a split is solved -
-			 * bad split files in /lib/firmware wedged boot at pmsys.
+			/* Enabled for manual-start bring-up (crcfix101):
+			 * sprd_pmsys_probe sets auto_boot=false, so probe
+			 * registers the remoteproc offline; firmware files
+			 * are copied in after boot and started via sysfs.
+			 * Never leave unverified splits in /lib/firmware
+			 * at boot (crcfix79 wedge).
 			 */
-			status = "disabled";
+			status = "okay";
 
 			sipc {
 				#address-cells = <0x01>;

@@ -27,6 +27,20 @@ FGU=$PSU/sc27xx-fgu
 log() { echo "kl4-charge-hold: $*"; }
 
 while :; do
+	# Explicit battery-only mode (kl4-battery-only.sh on) overrides
+	# the normal conservation policy until explicitly turned off.
+	if [ -f /var/lib/kl4/battery-only ]; then
+		behav=$(cat "$CHG/charge_behaviour" 2>/dev/null || echo "")
+		case "$behav" in *"["*)
+			behav=$(printf %s "$behav" | sed -n 's/.*\[\([^]]*\)\].*/\1/p')
+			;;
+		esac
+		if [ "$behav" != "inhibit-charge" ]; then
+			echo inhibit-charge >"$CHG/charge_behaviour" 2>/dev/null || true
+		fi
+		sleep "$POLL"
+		continue
+	fi
 	cap=$(cat "$FGU/capacity" 2>/dev/null || echo "")
 	# Adapter presence: tcpm partner (reliable) or charger online prop
 	# (SC76930 PG_STAT bit mapping makes 'online' read 0 - don't trust).
