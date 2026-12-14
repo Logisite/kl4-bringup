@@ -467,6 +467,11 @@
 		/* Power-domain provider only (crcfix107): power_on sets
 		 * the access bit + mailbox wakeup; it does NOT load or
 		 * start DSP firmware (no rproc in sprd-agdsp.c).
+		 * crcfix108 boot failure was re-attributed (2026-12-14)
+		 * to the host USB-net binding (kl4-usb0 tied to a stale
+		 * interface name after replug), not proven AGDSP. crcfix109
+		 * (this disabled) booted via ACM-tty fallback. Re-enabled
+		 * here for crcfix110 fair retest with USB net fixed.
 		 */
 		status = "okay";
 		compatible = "sprd,ums9230-agdsp";
