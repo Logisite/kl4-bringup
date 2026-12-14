@@ -476,7 +476,7 @@
 	};
 
 	audio-platform {
-		status = "disabled";
+		status = "okay";
 		compatible = "sprd,pcm-platform";
 		dmas = <0x12 0x0c 0x12 0x09 0x12 0x0e>;
 		dma-names = "voice_c", "fast_p", "dspcap_c";
@@ -485,7 +485,7 @@
 	};
 
 	audio-routing {
-		status = "disabled";
+		status = "okay";
 		compatible = "sprd,ums9230-vbc";
 		sprd,dsp = <0x14>;
 		memory-region = <0x13>;
@@ -1146,7 +1146,7 @@
 		};
 
 		audio-codec@56750000 {
-			status = "disabled";
+			status = "okay";
 			compatible = "sprd,ums9230-digital-codec";
 			reg = <0x56750000 0x1000>;
 			clocks = <0x35 0x0f>;
@@ -2312,7 +2312,11 @@
 		compatible = "sprd,ums9230-audio-card";
 		sprd,pcm-platform = <0x5d>;
 		memory-region = <0x13>;
-		status = "disabled";
+		/* Card enable (crcfix104): machine driver may defer on
+		 * VBC/AGDSP components until those power domains come up;
+		 * modem DAI stays disabled (telephony out of scope).
+		 */
+		status = "okay";
 	};
 
 	sound-modem-codec {
