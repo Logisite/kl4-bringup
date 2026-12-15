@@ -179,7 +179,7 @@ here plus a WORK-JOURNAL entry. Full evidence: `WORK-JOURNAL.md` in
 | `crcfix119-hi846addr23` | crcfix112 + HI846 reg 0x20->0x23 (real slave addr; vendor dummy reg is distinguisher only), camsys endpoint lanes added. | psci DTS + module | Blob sha `b6b2082b…`. **Booted:** chip id 08 46 clean at 1-0023; camsys probe failed (port lanes missing on camsys endpoint). Driver fixes: set_ctrl ret=1 leak, set_format lane-check ordering (found later, see 120). |
 | `crcfix120-hi8464lane` | crcfix119 with port@1 (CSI_M_S) + 4 data lanes both endpoints. | psci DTS | Blob sha `5b11e8d0…`. **Booted:** hi846 4-lane ID ok, camsys ok; streaming starts (after handler fix) but zero frames at 24MHz and 26MHz XCLK on all CSI entities. |
 | `crcfix121-nommc2-hi846` | crcfix120 + mmc@201b0000 disabled (no SDIO card exists on KL4; WCN is IPC-based; stock sdio1 disabled). | psci DTS | Blob sha `ed0d6a7c…`. **Verified:** mmc2 host gone, error loop ended, wlan0 unaffected, temps/load falling. |
-| `crcfix122-hi8462lane` | crcfix121 with port@3 (CSI_S) + 2 data lanes (2-lane path never validly streamed before handler fix). | psci DTS | Blob sha pending pack. **Prepared:** boot test = 2-lane stream capture. |
+| `crcfix122-hi8462lane` | crcfix121 with port@3 (CSI_S) + 2 data lanes (2-lane path never validly streamed before handler fix). | psci DTS | Blob sha `c9630794…`. **Prepared:** boot test = 2-lane stream capture. |
 
 ## Throughput summary (ECM, crcfix28+ kernel)
 
