@@ -467,13 +467,15 @@
 		/* Power-domain provider only (crcfix107): power_on sets
 		 * the access bit + mailbox wakeup; it does NOT load or
 		 * start DSP firmware (no rproc in sprd-agdsp.c).
-		 * crcfix108 boot failure was re-attributed (2026-12-14)
-		 * to the host USB-net binding (kl4-usb0 tied to a stale
-		 * interface name after replug), not proven AGDSP. crcfix109
-		 * (this disabled) booted via ACM-tty fallback. Re-enabled
-		 * here for crcfix110 fair retest with USB net fixed.
+		 * PROVEN PANIC (crcfix111 pstore, 2026-12-14): enabling
+		 * this domain makes ums9230-digital-codec probe raise
+		 * Asynchronous SError in clk_core_enable -> panic.
+		 * Disabled again for crcfix112 (camera-first); audio
+		 * digital path stays parked until AGDSP firmware start
+		 * is understood. crcfix110's one clean boot was the
+		 * race landing on the timeout side.
 		 */
-		status = "okay";
+		status = "disabled";
 		compatible = "sprd,ums9230-agdsp";
 		sprd,syscon-aon-apb = <0x0e>;
 		mboxes = <0x0f 0x05>;
@@ -611,9 +613,11 @@
 				power-down-gpios = <&ap_gpio 0x2f 0x00>;
 				sprd,phyid = <0x02>;
 				power-domains = <0x24 0x0c>;
-				/* Probe driver powers/reads/logs, then
-				 * powers down (crcfix106). */
-				status = "okay";
+				/* GC13A0 identified (Android HAL tran_gc13a0);
+				 * no mainline driver yet. Disabled for the
+				 * crcfix111 front-camera step so the temp
+				 * probe driver does not bind/power it. */
+				status = "disabled";
 			};
 		};
 
@@ -629,22 +633,40 @@
 			#address-cells = <0x01>;
 			#size-cells = <0x00>;
 
-			sensor_sub: sensor-sub@20 {
-				compatible = "sprd,sensor-sub";
-				reg = <0x20>;
+			/* FRONT sensor: HI846 (identified via Android HAL
+			 * log tran_hi846_ff, id 0x4608, EEPROM 0x46).
+			 * crcfix111: mainline hi846 driver replaces the
+			 * temporary probe binding on this slot.
+			 */
+			sensor_sub: sensor-sub@23 {
+				compatible = "hynix,hi846";
+				reg = <0x23>;
 				clock-names = "clk_src", "sensor_eb", "clk_96m",
 						"clk_76m8", "clk_48m", "clk_26m";
 				clocks = <0x2f 0x03>, <0x27 0x0c>, <0x1b 0x04>,
 						<0x1b 0x10>, <0x1b 0x05>, <0x16>;
+				/* crcfix114: sensor1-clk parent ext-26m (26MHz
+				 * in-spec for HI846; twpll-48m default is not).
+				 * Mirrors vendor select_sensor_mclk. */
+				assigned-clocks = <0x2f 0x03>;
+				assigned-clock-parents = <0x16>;
 				vddio-supply = <&ldo_vddcamio>;
-				vddcama-supply = <&ldo_vddcama1>;
-				vddcamd-supply = <&ldo_vddcamd1>;
+				vdda-supply = <&ldo_vddcama1>;
+				vddd-supply = <&ldo_vddcamd1>;
 				vddcammot-supply = <&ldo_vddcammot>;
-				reset-gpios = <&ap_gpio 0x29 0x00>;
-				power-down-gpios = <&ap_gpio 0x28 0x00>;
-				sprd,phyid = <0x00>;
+				reset-gpios = <&ap_gpio 0x29 0x01>;
+				shutdown-gpios = <&ap_gpio 0x28 0x01>;
 				power-domains = <0x24 0x0c>;
 				status = "okay";
+
+				port {
+					endpoint {
+						remote-endpoint = <0x75>;
+						data-lanes = <1 2>;
+						link-frequencies = /bits/ 64 <80000000 200000000>;
+						phandle = <0x76>;
+					};
+				};
 			};
 		};
 
@@ -868,7 +890,12 @@
 			clock-names = "sdio", "enable";
 			assigned-clocks = <0x1a 0x15>;
 			assigned-clock-parents = <0x1b 0x17>;
-			status = "okay";
+			/* crcfix121: KL4 WCN is IPC-based (sprd_wcn
+			 * remoteproc), no SDIO card exists on this host
+			 * (stock sdio1 status=disabled; /sys/bus/mmc has
+			 * only SD+eMMC). Enabled here it livelocked the
+			 * mmc core with init timeouts (heat/load). */
+			status = "disabled";
 		};
 
 		mmc@201d0000 {
@@ -1124,8 +1151,31 @@
 			/* Probe-only enable (crcfix102): registers CSI/DCAM
 			 * media entities with an empty pipeline; no sensor
 			 * subdevs exist yet, so no sensor is powered.
+			 * crcfix111: port@3 (CSI_S, 2-lane) links to the
+			 * front HI846 endpoint.
 			 */
 			status = "okay";
+
+			ports {
+				#address-cells = <0x01>;
+				#size-cells = <0x00>;
+
+				/* crcfix122: back to port@3 (CSI_S, 2-lane).
+				 * crcfix120 4-lane/port@1 streamed (handler
+				 * fix) but zero frames at 24+26MHz; the
+				 * 2-lane path was never validly tested
+				 * before the handler fix. */
+				port@3 {
+					reg = <0x03>;
+
+					endpoint {
+						remote-endpoint = <0x76>;
+						data-lanes = <1 2>;
+						link-frequencies = /bits/ 64 <80000000 200000000>;
+						phandle = <0x75>;
+					};
+				};
+			};
 		};
 
 		iommu@3e00f000 {
@@ -1734,8 +1784,14 @@
 
 					ldo_vddcamio: ldo-vddcamio {
 						regulator-name = "vddcamio";
-						regulator-min-microvolt = <0x124f80>;
-						regulator-max-microvolt = <0x1bec70>;
+						/* crcfix117: force 1.8V sensor IO
+						 * (vendor HAL sets via ioctl at
+						 * runtime; regulator core apply_uV
+						 * forces hardware to min when the
+						 * current voltage is below it;
+						 * min==max disables apply_uV). */
+						regulator-min-microvolt = <0x1b7740>;
+						regulator-max-microvolt = <0x1bf580>;
 						regulator-ramp-delay = <0x61a8>;
 					};
 
@@ -1748,14 +1804,14 @@
 
 					ldo_vddcamd1: ldo-vddcamd1 {
 						regulator-name = "vddcamd1";
-						regulator-min-microvolt = <0xdbba0>;
+						regulator-min-microvolt = <0x124f80>;
 						regulator-max-microvolt = <0x14d408>;
 						regulator-ramp-delay = <0x61a8>;
 					};
 
 					ldo_vddcamd0: ldo-vddcamd0 {
 						regulator-name = "vddcamd0";
-						regulator-min-microvolt = <0xdbba0>;
+						regulator-min-microvolt = <0x124f80>;
 						regulator-max-microvolt = <0x14d408>;
 						regulator-ramp-delay = <0x61a8>;
 					};
@@ -2971,8 +3027,12 @@
 		voltage-min-design-microvolt = <0x34a490>;
 		factory-internal-resistance-micro-ohms = <0x21728>;
 		/* from vendor DTBO battery node (KL4): (uV, capacity%) pairs */
-		ocv-capacity-table-0 = <0x446ba0 0x64 0x433320 0x5f 0x425860 0x5a 0x4171e8 0x55 0x407bd0 0x50 0x3f89a0 0x4b 0x3ea328 0x46 0x3dd038 0x41 0x3d10d0 0x3c 0x3c4d80 0x37 0x3b6320 0x32 0x3ae620 0x2d 0x3a8090 0x28 0x3a3270 0x23 0x39f3f0 0x1e 0x39a5d0 0x19 0x394bf8 0x14 0x3901c0 0x0f 0x387138 0x0a 0x384a28 0x05 0x33e140 0x00>;
+		/* KL4 stock tables from dtbo_10 (crcfix77 had copied the
+		 * dtbo_0 variant). Resistance table feeds the driver's
+		 * internal-resistance lookup by temperature. */
+		ocv-capacity-table-0 = <0x42d560 0x64 0x41cbc0 0x5f 0x40dd78 0x5a 0x3ff318 0x55 0x3f0ca0 0x50 0x3e39b0 0x4b 0x3d62d8 0x46 0x3cc2b0 0x41 0x3c2670 0x3c 0x3b5f38 0x37 0x3aab88 0x32 0x3a49e0 0x2d 0x39ffa8 0x28 0x39d0c8 0x23 0x39a9b8 0x1e 0x398690 0x19 0x394428 0x14 0x38f220 0x0f 0x385db0 0x0a 0x374858 0x05 0x33e140 0x00>;
 		ocv-capacity-celsius = <0x14>;
+		resistance-temp-table = <0x32 0x55 0x19 0x64 0x0a 0xa3 0x00 0x1c5 0xfffffff6 0x2ee>;
 		phandle = <0x43>;
 	};
 };
