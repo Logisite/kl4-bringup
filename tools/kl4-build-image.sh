@@ -58,6 +58,19 @@ if [ "$RECONFIG" = 1 ]; then
 	if [ -f "$OUT/.config" ]; then
 		cp -p "$OUT/.config" "$backup"
 		echo "== saved previous config: $backup"
+		# Guard: reconfig must not silently lose symbols added since
+		# the original image (this wiped Dec 11-16 config evolution
+		# once: MD/HI846/IR/torch/etc. -- crcfix125 boot failure).
+		# Abort listing lost/changed symbols unless KL4_FORCE_RECONFIG=1.
+		lost=$(comm -23 \
+			<(grep -E '^CONFIG_[A-Za-z0-9_]+=' "$OUT/.config" | sort) \
+			<(grep -E '^CONFIG_[A-Za-z0-9_]+=' "$tmp" | sort) || true)
+		if [ -n "$lost" ] && [ "${KL4_FORCE_RECONFIG:-0}" != 1 ]; then
+			echo "== REFUSING reconfig: extracted config loses/changes these symbols:" >&2
+			echo "$lost" >&2
+			echo "== current .config preserved. Use --no-reconfig, or KL4_FORCE_RECONFIG=1 to override." >&2
+			exit 3
+		fi
 	fi
 	cp "$tmp" "$OUT/.config"
 	echo "== build/.config replaced from the image ($(grep -c '^CONFIG_' "$tmp") CONFIG lines)"
@@ -78,8 +91,8 @@ done
 [ "$missing" = 0 ] || { echo "config is incomplete - aborting" >&2; exit 3; }
 echo "   ok ($(grep -c '^CONFIG_' "$OUT/.config") CONFIG lines)"
 
-# Snapshot the exact config about to be built (2026-12-14: a wrong-arch
-# raw `make` once mangled build/.config via syncconfig; backups make
+# Snapshot the exact config about to be built (a wrong-arch raw
+# `make` once mangled build/.config via syncconfig; backups make
 # recovery a copy instead of a reconstruction).
 cp -p "$OUT/.config" "$OUT/.config.bak-$(date +%Y%m%d-%H%M%S)" && \
 	echo "   config snapshot saved"
