@@ -7,7 +7,8 @@
 # /lib/modules/<release>, depmod, modprobe.
 #
 # Usage: tools/kl4-install-modules.sh [--build] [--boot] [--load] [--list] [--mods "a b"]
-#   --build     run `make modules` first (incremental; skipped objects are reused)
+#   --build     build only git-changed module dirs (fast; incremental objects reused)
+#   --full      with --build: build ALL modules (slow cold pass, ~30min)
 #   --boot      if the phone is in Android, boot Fedora first (otherwise stop)
 #   --load      modprobe the selected modules after installing
 #   --list      only show what is installed and loaded on the phone
@@ -32,6 +33,7 @@ SSH_OPTS=(-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
 MAKE_ARGS=(ARCH=arm64 CROSS_COMPILE=aarch64-linux-gnu-)
 
 DO_BUILD=0
+DO_FULL=0
 DO_BOOT=0
 DO_LOAD=0
 DO_LIST=0
@@ -44,6 +46,7 @@ while [ $# -gt 0 ]; do
 	--load) DO_LOAD=1; shift ;;
 	--list) DO_LIST=1; shift ;;
 	--mods) LOAD_MODS=$2; shift 2 ;;
+	--full) DO_FULL=1; shift ;;
 	-h|--help) sed -n '2,20p' "$0"; exit 0 ;;
 	*) echo "unknown argument: $1" >&2; exit 2 ;;
 	esac
@@ -127,9 +130,33 @@ if [ "$DO_BUILD" = 1 ]; then
 		[ "$imghash" = "$cfghash" ] || die "build/.config sha $cfghash does not match Image embedded config $imghash - refusing to build (restore .config via extract-ikconfig from the Image)"
 		say "config preflight ok (sha ${cfghash:0:8} matches Image)"
 	fi
-	say "building modules (-j$(nproc))"
-	make -C "$OUT" "${MAKE_ARGS[@]}" -j"$(nproc)" modules \
-		|| die "module build failed"
+	if [ "${DO_FULL:-0}" = 1 ]; then
+		say "building ALL modules (-j$(nproc)) [--full]"
+		make -C "$OUT" "${MAKE_ARGS[@]}" -j"$(nproc)" modules \
+			|| die "module build failed"
+	else
+		# Changed-only build (2026-12-28): a plain `make modules`
+		# recompiles every =m object never built in this dir (~2000,
+		# ~30min on 4 cores) even when only 2-3 drivers changed.
+		# Map git-changed .c/.h files to their module directories and
+		# build only those (M=). Built-in (=y) changes are covered by
+		# the Image build, not here. Use --full to force everything.
+		changed_dirs=$(git -C "$SRC" status --porcelain 2>/dev/null \
+			| sed 's/^...//' | grep -E '\.(c|h)$' \
+			| xargs -r -n1 dirname | sort -u \
+			| grep -v '^include' || true)
+		if [ -z "$changed_dirs" ]; then
+			say "no changed module sources - skipping module build"
+		else
+			say "building only changed module dirs:"
+			for d in $changed_dirs; do
+				say "  M=$d"
+				make -C "$OUT" "${MAKE_ARGS[@]}" -j"$(nproc)" \
+					"M=$d" modules \
+					|| die "module build failed for $d"
+			done
+		fi
+	fi
 fi
 
 NKO=$(find "$OUT" -name '*.ko' 2>/dev/null | wc -l)
