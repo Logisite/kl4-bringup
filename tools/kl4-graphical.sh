@@ -14,11 +14,25 @@ set -u
 case "${1:-status}" in
 off)
 	systemctl isolate multi-user.target
-	echo "graphical OFF (multi-user.target)"
+	# 2026-12-28: the isolate kills wpa_supplicant (tied to the graphical
+	# session/D-Bus activation); NetworkManager then cannot re-acquire it
+	# ("Name owner lost" -> device unavailable) and wlan0 stays down.
+	# Restart the supplicant and cycle the radio to recover (journal 215).
+	systemctl restart wpa_supplicant 2>/dev/null || true
+	sleep 2
+	nmcli radio wifi off 2>/dev/null || true
+	sleep 2
+	nmcli radio wifi on 2>/dev/null || true
+	echo "graphical OFF (multi-user.target, wpa_supplicant restarted)"
 	;;
 on)
 	systemctl isolate graphical.target
-	echo "graphical ON (graphical.target)"
+	systemctl restart wpa_supplicant 2>/dev/null || true
+	sleep 2
+	nmcli radio wifi off 2>/dev/null || true
+	sleep 2
+	nmcli radio wifi on 2>/dev/null || true
+	echo "graphical ON (graphical.target, wpa_supplicant restarted)"
 	;;
 status)
 	echo "default: $(systemctl get-default)"
