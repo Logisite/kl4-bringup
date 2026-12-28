@@ -130,49 +130,77 @@ if [ "$DO_BUILD" = 1 ]; then
 		[ "$imghash" = "$cfghash" ] || die "build/.config sha $cfghash does not match Image embedded config $imghash - refusing to build (restore .config via extract-ikconfig from the Image)"
 		say "config preflight ok (sha ${cfghash:0:8} matches Image)"
 	fi
+	# Build-state diffing: remember HEAD/config/Image of the last
+	# successful build in $OUT/.kl4-build-state so changed-module
+	# detection works across commits (git status alone only sees
+	# uncommitted changes). Union of: diff since recorded HEAD,
+	# current dirty files. Config-hash mismatch warns full rebuild.
+	STATE="$OUT/.kl4-build-state"
+	LAST_HEAD=""; LAST_CFG=""
+	if [ -s "$STATE" ]; then
+		LAST_HEAD=$(sed -n 's/^HEAD=//p' "$STATE" | head -1)
+		LAST_CFG=$(sed -n 's/^CONFIG_SHA=//p' "$STATE" | head -1)
+	fi
+	CUR_CFG=$(sha256sum "$OUT/.config" | cut -d' ' -f1)
+	if [ -n "$LAST_CFG" ] && [ "$LAST_CFG" != "$CUR_CFG" ]; then
+		say "WARNING: .config changed since last build (state ${LAST_CFG:0:8} vs now ${CUR_CFG:0:8}) - ABI may differ, consider --full"
+	fi
+	changed_files=""
+	if [ -n "$LAST_HEAD" ] && git -C "$SRC" rev-parse --verify -q "$LAST_HEAD" >/dev/null 2>&1; then
+		changed_files=$(git -C "$SRC" diff --name-only "$LAST_HEAD" 2>/dev/null || true)
+	fi
+	changed_files="$changed_files
+$(git -C "$SRC" status --porcelain 2>/dev/null | sed 's/^...//' | grep -E '\.(c|h)$' || true)"
+	CHANGED_DIRS=$(printf '%s\n' "$changed_files" | grep -E '\.(c|h)$' \
+		| xargs -r -n1 dirname | sort -u | grep -v '^include' || true)
 	if [ "${DO_FULL:-0}" = 1 ]; then
 		say "building ALL modules (-j$(nproc)) [--full]"
 		make -C "$OUT" "${MAKE_ARGS[@]}" -j"$(nproc)" modules \
 			|| die "module build failed"
+	elif [ -z "$CHANGED_DIRS" ]; then
+		say "no changed module sources since last build - skipping module build"
 	else
-		# Changed-only build: a plain `make modules`
-		# recompiles every =m object never built in this dir (~2000,
-		# ~30min on 4 cores) even when only 2-3 drivers changed.
-		# Map git-changed .c/.h files to their module directories and
-		# build only those (M=). Built-in (=y) changes are covered by
-		# the Image build, not here. Use --full to force everything.
-		changed_dirs=$(git -C "$SRC" status --porcelain 2>/dev/null \
-			| sed 's/^...//' | grep -E '\.(c|h)$' \
-			| xargs -r -n1 dirname | sort -u \
-			| grep -v '^include' || true)
-		if [ -z "$changed_dirs" ]; then
-			say "no changed module sources - skipping module build"
-		else
-			say "building only changed module dirs:"
-			for d in $changed_dirs; do
-				say "  M=$d"
-				make -C "$OUT" "${MAKE_ARGS[@]}" -j"$(nproc)" \
-					"M=$SRC/$d" modules \
-					|| die "module build failed for $d"
-				# With O= builds, M=<abs src> puts .ko in the source
-				# tree; sync them back so modules_install sees them.
-				mkdir -p "$OUT/$d"
-				cp -f "$SRC/$d"/*.ko "$OUT/$d/" 2>/dev/null || true
-			done
-		fi
+		say "building only changed module dirs (diff since ${LAST_HEAD:-HEAD}):"
+		for d in $CHANGED_DIRS; do
+			say "  M=$d"
+			make -C "$OUT" "${MAKE_ARGS[@]}" -j"$(nproc)" \
+				"M=$SRC/$d" modules \
+				|| die "module build failed for $d"
+			# With O= builds, M=<abs src> puts .ko in the source
+			# tree; sync them back into the build dir.
+			mkdir -p "$OUT/$d"
+			cp -f "$SRC/$d"/*.ko "$OUT/$d/" 2>/dev/null || true
+		done
 	fi
 fi
 
-NKO=$(find "$OUT" -name '*.ko' 2>/dev/null | wc -l)
-[ "$NKO" -gt 0 ] || die "no .ko files in $OUT - run with --build first"
-say "staging $NKO modules (debug info stripped)"
-rm -rf "$STAGE"
-make -C "$OUT" "${MAKE_ARGS[@]}" INSTALL_MOD_PATH="$STAGE" INSTALL_MOD_STRIP=1 modules_install \
-	|| die "modules_install failed"
-
-# Drop the build/source symlinks - they point at the host tree and are useless
-# (and dangling) on the phone.
-rm -f "$STAGE/lib/modules/$REL/build" "$STAGE/lib/modules/$REL/source"
+if [ "${DO_FULL:-0}" = 1 ]; then
+	NKO=$(find "$OUT" -name '*.ko' 2>/dev/null | wc -l)
+	[ "$NKO" -gt 0 ] || die "no .ko files in $OUT - run with --build first"
+	say "staging $NKO modules via modules_install (debug info stripped)"
+	rm -rf "$STAGE"
+	make -C "$OUT" "${MAKE_ARGS[@]}" INSTALL_MOD_PATH="$STAGE" INSTALL_MOD_STRIP=1 modules_install \
+		|| die "modules_install failed"
+	rm -f "$STAGE/lib/modules/$REL/build" "$STAGE/lib/modules/$REL/source"
+else
+	# Changed-only install: copy just the rebuilt .ko files (stripped)
+	# to the staging tree at their kernel/ paths. modules_install
+	# needs a complete .ko set, which a changed-only build lacks.
+	STAGE="$ROOT/tmp/mods-changed"
+	rm -rf "$STAGE"
+	for d in $CHANGED_DIRS; do
+		for ko in "$OUT/$d"/*.ko; do
+			[ -e "$ko" ] || continue
+			dest="$STAGE/lib/modules/$REL/kernel/$d"
+			mkdir -p "$dest"
+			${CROSS_COMPILE:-aarch64-linux-gnu-}strip --strip-debug "$ko" -o "$dest/$(basename "$ko")" \
+				|| cp -f "$ko" "$dest/"
+		done
+	done
+	NKO=$(find "$STAGE" -name '*.ko' 2>/dev/null | wc -l)
+	[ "$NKO" -gt 0 ] || die "no changed .ko files staged - nothing built?"
+	say "staging $NKO changed modules"
+fi
 
 # Record the kernel config these modules were built with.  CONFIG_MODVERSIONS
 # is off, so vermagic does not change when the config does: stale modules load
@@ -193,6 +221,13 @@ say "running depmod on the phone"
 phone "depmod -a $REL && \
        echo installed: \$(find /lib/modules/$REL -name '*.ko*' | wc -l) modules" \
 	|| die "depmod failed on the phone"
+
+# Record build state for next run's diffing.
+{
+	echo "HEAD=$(git -C "$SRC" rev-parse HEAD 2>/dev/null)"
+	echo "CONFIG_SHA=$CUR_CFG"
+	echo "IMAGE_SHA=$(sha256sum "$OUT/arch/arm64/boot/Image" 2>/dev/null | cut -d' ' -f1)"
+} > "$STATE" 2>/dev/null || true
 
 if [ "$DO_LOAD" = 1 ]; then
 	say "loading: $LOAD_MODS"
