@@ -135,7 +135,7 @@ if [ "$DO_BUILD" = 1 ]; then
 		make -C "$OUT" "${MAKE_ARGS[@]}" -j"$(nproc)" modules \
 			|| die "module build failed"
 	else
-		# Changed-only build (2026-12-28): a plain `make modules`
+		# Changed-only build: a plain `make modules`
 		# recompiles every =m object never built in this dir (~2000,
 		# ~30min on 4 cores) even when only 2-3 drivers changed.
 		# Map git-changed .c/.h files to their module directories and
@@ -152,8 +152,12 @@ if [ "$DO_BUILD" = 1 ]; then
 			for d in $changed_dirs; do
 				say "  M=$d"
 				make -C "$OUT" "${MAKE_ARGS[@]}" -j"$(nproc)" \
-					"M=$d" modules \
+					"M=$SRC/$d" modules \
 					|| die "module build failed for $d"
+				# With O= builds, M=<abs src> puts .ko in the source
+				# tree; sync them back so modules_install sees them.
+				mkdir -p "$OUT/$d"
+				cp -f "$SRC/$d"/*.ko "$OUT/$d/" 2>/dev/null || true
 			done
 		fi
 	fi

@@ -14,10 +14,10 @@ set -u
 case "${1:-status}" in
 off)
 	systemctl isolate multi-user.target
-	# 2026-12-28: the isolate kills wpa_supplicant (tied to the graphical
+	# The isolate kills wpa_supplicant (tied to the graphical
 	# session/D-Bus activation); NetworkManager then cannot re-acquire it
 	# ("Name owner lost" -> device unavailable) and wlan0 stays down.
-	# Restart the supplicant and cycle the radio to recover (journal 215).
+	# Restart the supplicant and cycle the radio to recover.
 	systemctl restart wpa_supplicant 2>/dev/null || true
 	sleep 2
 	nmcli radio wifi off 2>/dev/null || true
