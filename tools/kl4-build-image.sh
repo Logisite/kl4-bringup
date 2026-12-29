@@ -1,16 +1,28 @@
 #!/bin/bash
-# kl4-build-image.sh — rebuild the KL4 kernel Image with the *original* config.
+# =============================================================================
+# *** DEFAULT: --no-reconfig - KEEP the current build/.config AS-IS. ***
+# Reconfiguring from kl4-ms-original-Image.bin is OPT-IN (--reconfig) and
+# REFUSES to lose symbols (see guard below). The Dec-4 original config
+# predates all later subsystem enablement (MD, HI846, IR, torch,
+# detectors...); reconfiguring over the evolved build/.config silently
+# produced an unbootable kernel once already. Just run the script plain.
+# =============================================================================
+# kl4-build-image.sh — rebuild the KL4 kernel Image.
 #
 # The config that produced kl4-ms-original-Image.bin is embedded in that image
 # (CONFIG_IKCONFIG=y).  A hand-edited/regenerated build/.config silently lost
 # CONFIG_ARCH_SPRD (and DRM_SPRD, MMC_SDHCI_SPRD, ...), which makes a kernel
-# that boots into nothing.  This script always starts from the embedded config
-# unless --no-reconfig is given.
+# that boots into nothing.  That is what --reconfig protects against; the
+# evolved build/.config is the golden config (restore it from a known-good
+# blob with extract-ikconfig if in doubt).
 #
 # Usage:
-#   tools/kl4-build-image.sh [-j N] [--no-reconfig] [--reconfig-only]
+#   tools/kl4-build-image.sh [-j N] [--reconfig] [--reconfig-only]
 #
-#   --no-reconfig    keep the current build/.config and just build
+#   (default)        keep the current build/.config and just build
+#   --no-reconfig    explicit no-op (accepted, kept for compatibility)
+#   --reconfig       replace build/.config from the original image
+#                    (aborts if it would lose symbols; KL4_FORCE_RECONFIG=1 overrides)
 #   --reconfig-only  extract + olddefconfig + verify, then stop
 #   -j N             parallel jobs (default: nproc)
 #
@@ -27,7 +39,7 @@ MAKE_ARGS=(ARCH=arm64 CROSS_COMPILE=$CROSS)
 LOGD=$ROOT/logs
 
 JOBS=$(nproc)
-RECONFIG=1
+RECONFIG=0
 ONLY=0
 while [ $# -gt 0 ]; do
 	case "$1" in
